@@ -21,7 +21,7 @@ public:
     std::vector<Bullet*>& GetBullets() { return bullets; }
 
 private:
-    int hp;
+    double hp;
 
     Weapon* equippedGun;
     SDL_Renderer* pRenderer;

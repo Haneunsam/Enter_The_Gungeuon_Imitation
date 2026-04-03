@@ -17,6 +17,12 @@ public:
     void TakeDamage(int damage);
     int GetHP() const { return hp; }
 
+    double GetTotalDamage() {
+        double baseDamage = 0.0;
+        double gunDamage = equippedGun ? equippedGun->GetDamage() : 0.0;
+        return baseDamage + gunDamage;
+    }
+
 
 private:
     // 무기 및 총알

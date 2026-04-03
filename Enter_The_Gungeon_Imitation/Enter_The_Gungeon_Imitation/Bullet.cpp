@@ -1,8 +1,8 @@
 ﻿#include "Bullet.h"
 #include "Define.h"
 
-Bullet::Bullet(const char* texturesheet, SDL_Renderer* ren, float x, float y, Vector2D dir)
-    : GameObject(texturesheet, ren, x, y)
+Bullet::Bullet(const char* texturesheet, SDL_Renderer* ren, float x, float y, Vector2D dir, double dmg)
+    : GameObject(texturesheet, ren, x, y), direction(dir), damage(dmg)
 {
     speed = 600.0f; // 총알 속도 (플레이어보다 훨씬 빠름)
 

@@ -72,19 +72,23 @@ void Game::update() {
     // -------------------------------------------------------------
     // ★ 3. 충돌 판정 (총알 vs 적) ★
     // -------------------------------------------------------------
-    if (player && enemy && !enemy->IsDead()) {
-        std::vector<Bullet*>& pBullets = player->GetBullets();
-        for (auto b : pBullets) {
-            if (b->IsDead()) continue;
+    if (player && enemy && enemy->IsAlive()) {
+        for (auto b : player->GetBullets()) {
+            if (CheckCollision(b, enemy)) { // 충돌 시
+                // 총알의 double 데미지(5.0 등)를 그대로 전달
+                enemy->TakeDamage(b->GetDamage(), b->velocity);
+                b->Destroy();
+            }
+        }
+    }
 
-            SDL_Rect bRect = b->GetDestRect();
-            SDL_Rect eRect = enemy->GetDestRect();
-
-            if (bRect.x < eRect.x + eRect.w && bRect.x + bRect.w > eRect.x &&
-                bRect.y < eRect.y + eRect.h && bRect.h + bRect.y > eRect.y)
-            {
-                b->Destroy(); // 맞은 총알 지우기
-                enemy->TakeDamage(1, b->velocity); // ★ 총알이 날아가던 방향으로 넉백!
+    // [판정 B] 적 총알 -> 플레이어 (Int 형변환)
+    if (player && enemy && !player->IsRolling()) {
+        for (auto b : enemy->GetBullets()) {
+            if (CheckCollision(b, player)) { // 충돌 시
+                // 총알 데미지를 int로 변환해서 전달 (1.0 -> 1)
+                player->TakeDamage((int)b->GetDamage());
+                b->Destroy();
             }
         }
     }
@@ -141,6 +145,30 @@ void Game::update() {
 }
 
 void Game::render() {
+    if (player) {
+        int currentHp = player->GetHP(); // int 값이므로 0, 1, 2... 명확함
+
+        for (int i = 0; i < 3; ++i) { // 하트 3칸
+            SDL_Rect uiRect = { 20 + (i * 40), 20, 30, 30 };
+
+            // 배경 회색 사각형 (빈 하트)
+            SDL_SetRenderDrawColor(renderer, 70, 70, 70, 255);
+            SDL_RenderFillRect(renderer, &uiRect);
+
+            SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255); // 빨간색
+
+            if (currentHp >= (i + 1) * 2) {
+                // 이번 칸 체력이 2 이상 차있으면 꽉 찬 하트
+                SDL_RenderFillRect(renderer, &uiRect);
+            }
+            else if (currentHp == (i * 2) + 1) {
+                // 이번 칸 체력이 정확히 1 남았으면 반 칸 하트
+                SDL_Rect halfRect = { uiRect.x, uiRect.y, uiRect.w / 2, uiRect.h };
+                SDL_RenderFillRect(renderer, &halfRect);
+            }
+        }
+    }
+
     // 1. 방 밖의 허공 (완전 검은색)
     SDL_SetRenderDrawColor(renderer, 10, 10, 10, 255);
     SDL_RenderClear(renderer);
