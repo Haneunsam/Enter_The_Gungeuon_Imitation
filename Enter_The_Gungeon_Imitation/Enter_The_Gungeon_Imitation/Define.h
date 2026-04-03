@@ -24,9 +24,10 @@ constexpr float GLOBAL_SCALE = 2.5f;
 constexpr int PLAYER_ROLL_DISTANCE = 180; // 구르기 이동 거리
 
 // 적 (Bullet Kin) AI 거리
-constexpr float ENEMY_ATTACK_RANGE = 400.0f;   // 사격 시작 거리
-constexpr float ENEMY_STOP_DISTANCE = 250.0f;  // 다가오기 멈추는 거리
-constexpr float ENEMY_RETREAT_DISTANCE = 150.0f; // 뒷걸음질 치는 거리
+constexpr float ENEMY_ATTACK_RANGE = 500.0f;    // 플레이어를 인지하고 사격을 시작하는 최대 거리
+constexpr float ENEMY_IDEAL_MAX = 350.0f;       // 적이 머물고 싶어 하는 최적 거리 (최대)
+constexpr float ENEMY_IDEAL_MIN = 250.0f;       // 적이 머물고 싶어 하는 최적 거리 (최소)
+constexpr float ENEMY_RETREAT_THRESHOLD = 200.0f; // 이 거리보다 가까워지면 필사적으로 뒷걸음질
 
 // ==========================================
 // [5. 이동 속도 및 사격 쿨타임 (밸런스)]
@@ -38,3 +39,12 @@ constexpr int PLAYER_FIRE_RATE = 150;       // 플레이어 연사 속도 (ms)
 // 적 (Bullet Kin) 설정
 constexpr float ENEMY_SPEED = 100.0f;       // 적 기본 이동 속도
 constexpr int ENEMY_FIRE_RATE = 1000;       // 적 사격 쿨타임 (ms)
+
+// ==========================================
+// [6. 물리 효과 (넉백)]
+// ==========================================
+constexpr float KNOCKBACK_FORCE = 300.0f;
+constexpr float KNOCKBACK_FRICTION = 5.0f;
+constexpr int HIT_DURATION = 200;       // 넉백으로 밀려나는 시간
+constexpr int RECOVERY_DURATION = 200;  // 넉백 후 자세 잡는 시간 (추가됨)
+

@@ -7,7 +7,7 @@ public:
     Weapon(const char* texturesheet, SDL_Renderer* ren);
 
     // 총은 독자적으로 움직이는 게 아니라 플레이어 손에 붙어있어야 합니다.
-    void UpdatePositionAndAngle(Vector2D playerCenter);
+    void UpdatePositionAndAngle(Vector2D holderCenter, Vector2D targetPos);
 
     // 부모의 Render를 무시하고, '회전'이 들어간 독자적인 렌더링을 합니다.
     void Render(SDL_Renderer* ren) override;

@@ -14,6 +14,9 @@ public:
     void Render(SDL_Renderer* ren) override;
     std::vector<Bullet*>& GetBullets() { return bullets; }
     bool IsRolling() const { return isRolling; }
+    void TakeDamage(int damage);
+    int GetHP() const { return hp; }
+
 
 private:
     // 무기 및 총알
@@ -31,6 +34,10 @@ private:
     Uint32 rollStartTime;
     int rollDuration;
     Vector2D rollDirection;
+
+    int hp;
+    bool isHit;            // 피격 후 무적 깜빡임 상태인가?
+    Uint32 hitStartTime;   // 피격 당한 시간
 
     // 구르기 전용 애니메이션 (걷기/대기는 부모가 관리하므로 구르기만 남김!)
     std::vector<SDL_Rect> rollDownFrames, rollUpFrames, rollSideFrames, rollSideBackFrames;

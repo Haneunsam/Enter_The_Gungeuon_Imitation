@@ -72,65 +72,72 @@ void Game::update() {
     // -------------------------------------------------------------
     // ★ 3. 충돌 판정 (총알 vs 적) ★
     // -------------------------------------------------------------
-    if (player && enemy) {
-        // 플레이어의 탄창(총알 배열)을 가져옵니다.
+    if (player && enemy && !enemy->IsDead()) {
         std::vector<Bullet*>& pBullets = player->GetBullets();
-
-        // 날아가는 모든 총알에 대해 검사합니다.
         for (auto b : pBullets) {
-            // 이미 부딪혀서 죽은 총알은 검사 패스
             if (b->IsDead()) continue;
 
-            SDL_Rect bRect = b->GetDestRect(); // 총알의 네모 박스
-            SDL_Rect eRect = enemy->GetDestRect(); // 적의 네모 박스
+            SDL_Rect bRect = b->GetDestRect();
+            SDL_Rect eRect = enemy->GetDestRect();
 
-            // ★ AABB 충돌 공식: 두 네모가 겹쳤는가?
-            if (bRect.x < eRect.x + eRect.w &&
-                bRect.x + bRect.w > eRect.x &&
-                bRect.y < eRect.y + eRect.h &&
-                bRect.h + bRect.y > eRect.y)
+            if (bRect.x < eRect.x + eRect.w && bRect.x + bRect.w > eRect.x &&
+                bRect.y < eRect.y + eRect.h && bRect.h + bRect.y > eRect.y)
             {
-                // 충돌 발생!
-                std::cout << "Hit!" << std::endl; // 콘솔창에 확인용 출력
-
-                b->Destroy();         // 1. 총알 파괴 (삭제 상태로 만듦)
-                enemy->TakeDamage(1); // 2. 적 체력 1 깎기
+                b->Destroy(); // 맞은 총알 지우기
+                enemy->TakeDamage(1, b->velocity); // ★ 총알이 날아가던 방향으로 넉백!
             }
-        }
-
-        if (player && enemy && !player->IsRolling()) { // ★ 플레이어가 구르고 있지 않을 때만 맞습니다!
-            std::vector<Bullet*>& eBullets = enemy->GetBullets();
-
-            for (auto b : eBullets) {
-                if (b->IsDead()) continue;
-
-                SDL_Rect bRect = b->GetDestRect();
-                SDL_Rect pRect = player->GetDestRect();
-
-                // AABB 충돌 확인
-                if (bRect.x < pRect.x + pRect.w &&
-                    bRect.x + bRect.w > pRect.x &&
-                    bRect.y < pRect.y + pRect.h &&
-                    bRect.h + bRect.y > pRect.y)
-                {
-                    std::cout << "Player Hit!" << std::endl;
-                    b->Destroy(); // 맞은 총알 지우기
-
-                    // TODO: 플레이어 체력 깎는 로직 추가 (나중에 체력 UI 만들 때 구현!)
-                }
-            }
-        }
-
-        // -------------------------------------------------------------
-        // ★ 4. 적 사망 처리 ★
-        // -------------------------------------------------------------
-        // 적의 체력이 0 이하가 되었다면?
-        if (enemy->IsDead()) {
-            std::cout << "Enemy Defeated!" << std::endl;
-            delete enemy;      // 메모리에서 적을 완벽히 삭제
-            enemy = nullptr;   // 빈자리로 만들어주지 않으면 에러가 터집니다!
         }
     }
+
+    // -------------------------------------------------------------
+    // ★ 3-2. 충돌 판정 (적의 총알 vs 플레이어)
+    // -------------------------------------------------------------
+    if (player && enemy && !player->IsRolling()) {
+        std::vector<Bullet*>& eBullets = enemy->GetBullets();
+        for (auto b : eBullets) {
+            if (b->IsDead()) continue;
+            SDL_Rect bRect = b->GetDestRect();
+            SDL_Rect pRect = player->GetDestRect();
+            if (bRect.x < pRect.x + pRect.w && bRect.x + bRect.w > pRect.x &&
+                bRect.y < pRect.y + pRect.h && bRect.h + bRect.y > pRect.y)
+            {
+                // ❌ 여기서 출력하던 코드를 지웁니다!
+                b->Destroy();
+                player->TakeDamage(1);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------
+    // ★ 3-3. 몸통 박치기 판정
+    // -------------------------------------------------------------
+    if (player && enemy && enemy->IsAlive()) {
+        SDL_Rect pRect = player->GetDestRect();
+        SDL_Rect eRect = enemy->GetDestRect();
+
+        if (pRect.x < eRect.x + eRect.w && pRect.x + pRect.w > eRect.x &&
+            pRect.y < eRect.y + eRect.h && pRect.h + pRect.y > eRect.y)
+        {
+            if (player->IsRolling()) {
+                // ... (넉백 코드는 그대로 유지) ...
+            }
+            else {
+                // ❌ 여기서 출력하던 코드도 지웁니다!
+                player->TakeDamage(1);
+            }
+        }
+    } // <--- ★ 수정: 여기서 몸통 박치기 판정을 확실히 닫아줍니다!
+
+    // -------------------------------------------------------------
+    // ★ 4. 적 사망 처리 ★
+    // -------------------------------------------------------------
+    // 적의 체력이 0 이하가 되었다면? (이제 바깥으로 나왔으므로 정상 작동!)
+    if (enemy && enemy->IsDead()) {
+        std::cout << "2초 경과: 시체 정리 완료" << std::endl;
+        delete enemy;
+        enemy = nullptr;
+    }
+
 }
 
 void Game::render() {

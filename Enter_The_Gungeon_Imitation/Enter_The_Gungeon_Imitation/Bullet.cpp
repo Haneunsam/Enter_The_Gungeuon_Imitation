@@ -1,4 +1,5 @@
 ﻿#include "Bullet.h"
+#include "Define.h"
 
 Bullet::Bullet(const char* texturesheet, SDL_Renderer* ren, float x, float y, Vector2D dir)
     : GameObject(texturesheet, ren, x, y)
@@ -22,8 +23,14 @@ Bullet::Bullet(const char* texturesheet, SDL_Renderer* ren, float x, float y, Ve
 void Bullet::Update(float deltaTime) {
     GameObject::Update(deltaTime); // 총알 이동
 
-    // 수명 관리: 태어난 지 2초(2000ms)가 지나면 사망 처리
+    // 1. 수명 제한 (2초가 지나면 삭제)
     if (SDL_GetTicks() > spawnTime + 2000) {
+        dead = true;
+    }
+
+    // 2. ★ 추가: 맵 밖으로 날아가면 즉시 삭제 (메모리 절약)
+    if (position.x < 0 || position.y < 0 ||
+        position.x > ROOM_WIDTH || position.y > ROOM_HEIGHT) {
         dead = true;
     }
 }

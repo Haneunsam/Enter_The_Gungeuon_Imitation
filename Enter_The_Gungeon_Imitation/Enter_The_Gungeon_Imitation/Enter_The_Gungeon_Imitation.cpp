@@ -1,10 +1,14 @@
 ﻿#include "Game.h"
 #include "Define.h"
+#include <cstdlib> // ★ rand, srand 사용
+#include <ctime>   // ★ time 사용
 
 Game* game = nullptr;
 
 int main(int argc, char* args[]) {
     // 프레임 제한용 변수들 (기존에 쓰시던 구조 그대로 두시면 됩니다)
+
+    srand((unsigned int)time(NULL));
     const int FPS = 60;
     const int frameDelay = 1000 / FPS;
     Uint32 frameStart;

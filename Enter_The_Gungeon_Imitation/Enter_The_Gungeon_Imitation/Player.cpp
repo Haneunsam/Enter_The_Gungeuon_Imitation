@@ -2,10 +2,15 @@
 #include "Player.h"
 #include "InputManager.h"
 #include "Game.h"
+#include <iostream>
 
 Player::Player(const char* texturesheet, SDL_Renderer* ren, float x, float y)
     : GameObject(texturesheet, ren, x, y)
 {
+
+    hp = 6; // 건전처럼 하트 3개 (반칸=1, 한칸=2)
+    isHit = false;
+    hitStartTime = 0;
     speed = PLAYER_SPEED;
     isMoving = false;
     currentFrame = 0;
@@ -103,10 +108,15 @@ void Player::Update(float deltaTime) {
     velocity.y = 0;
     isMoving = false;
 
-    // ★ 버그 해결 1: 함수 시작하자마자 마우스를 '월드 좌표'로 단 한 번만 보정합니다!
+    // 함수 시작하자마자 마우스를 '월드 좌표'로 단 한 번만 보정합니다!
     Vector2D mousePos = InputManager::GetInstance()->GetMousePosition();
     mousePos.x += Game::camera.x;
     mousePos.y += Game::camera.y;
+
+    // ★ 추가: 피격 후 1.5초(1500ms)가 지나면 무적 상태 해제!
+    if (isHit && SDL_GetTicks() > hitStartTime + 1500) {
+        isHit = false; 
+    }
 
     // -------------------------------------------------------------
     // 1. 구르기 발동 (로직 유지)
@@ -233,7 +243,7 @@ void Player::Update(float deltaTime) {
     Vector2D finalCenterPos = CalculateWorldCenter();
 
     if (equippedGun) {
-        equippedGun->UpdatePositionAndAngle(finalCenterPos);
+        equippedGun->UpdatePositionAndAngle(finalCenterPos, mousePos);
     }
 
     // ⑤ 총알 발사 (최종 중심점 사용!)
@@ -264,14 +274,41 @@ Vector2D Player::CalculateWorldCenter() const {
 }
 
 void Player::Render(SDL_Renderer* ren) {
-    GameObject::Render(ren); // 1. 플레이어 몸통
+    // -------------------------------------------------------------
+    // ★ 추가: 무적 상태(isHit)일 때 0.1초 간격으로 투명해졌다 보였다(깜빡임) 합니다.
+    // -------------------------------------------------------------
+    if (isHit && (SDL_GetTicks() / 100) % 2 == 0) {
+        return; // 이번 프레임은 플레이어를 그리지 않고 넘깁니다! (깜빡임 효과)
+    }
 
-    // ★ 구르고 있지 않을 때만 무기를 그립니다!
+    GameObject::Render(ren); // 자기 몸통 그리기
+
+    // 구르고 있지 않을 때만 총을 그립니다.
     if (equippedGun && !isRolling) {
         equippedGun->Render(ren);
     }
 
+    // 내가 쏜 총알들 그리기
     for (auto b : bullets) {
         b->Render(ren);
+    }
+}
+
+void Player::TakeDamage(int damage) {
+    // 1. 무적(isHit)이거나 구르는(isRolling) 중이면 여기서 함수가 끝납니다! (데미지 무시)
+    if (isHit || isRolling) return;
+
+    // 2. 위 방어막을 무사히 통과했다면 진짜로 맞은 겁니다.
+    hp -= damage;
+
+    // ★ 진짜로 체력이 깎였을 때만 콘솔에 띄웁니다!
+    std::cout << "앗! 맞았다! 현재 HP: " << hp << std::endl;
+
+    if (hp <= 0) {
+        std::cout << "Player GAME OVER!" << std::endl;
+    }
+    else {
+        isHit = true; // 무적 상태 돌입!
+        hitStartTime = SDL_GetTicks();
     }
 }

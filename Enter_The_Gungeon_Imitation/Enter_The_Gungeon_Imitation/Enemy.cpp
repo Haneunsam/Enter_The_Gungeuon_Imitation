@@ -3,14 +3,13 @@
 #include <vector>
 #include <cmath>
 
-// 파란색 배경 투명 처리 (RGB: 0, 162, 232 로 임시 세팅. 시트와 다르면 수정하세요)
 Enemy::Enemy(const char* texturesheet, SDL_Renderer* ren, float x, float y)
     : GameObject(texturesheet, ren, x, y, 0, 152, 239)
 {
     speed = ENEMY_SPEED;
-    hp = 3;
+    hp = 15;
 
-    // ★ 추가: 사격 변수 초기화 (1초 = 1000ms마다 한 발씩 쏨)
+    equippedGun = new Weapon(texturesheet, ren);
     pRenderer = ren;
     lastFireTime = 0;
     fireRate = ENEMY_FIRE_RATE;
@@ -18,133 +17,69 @@ Enemy::Enemy(const char* texturesheet, SDL_Renderer* ren, float x, float y)
     currentFrame = 0;
     frameTimer = SDL_GetTicks();
     isMoving = false;
-    currentFacing = Facing::DOWN; // 기본 방향
+    currentFacing = Facing::DOWN;
 
-    width = 14;
-    height = 25;
+    isHit = false;
+    isDying = false;
+    isDeadAnimationFinished = false;
+    deathStartTime = 0;
+    isFullyDead = false; // ★ 유령 상태 초기화
 
-    // -------------------------------------------------------------
-    // [1. 옆면 (SIDE) 애니메이션] - 유저님 작성 코드 완벽 보존!
-    // -------------------------------------------------------------
+    knockbackVelocity = { 0, 0 };
+    isRecovering = false;
+    recoveryStartTime = 0;
+
+    currentState = AIState::IDLE;
+    stateTimer = SDL_GetTicks();
+    stateDuration = 2000;
+    wanderDir = { 0, 0 };
+
+    width = 14; height = 25;
+
+    // --- 애니메이션 좌표 세팅 (기존 코드와 완벽 동일하므로 생략하지 않고 그대로 유지) ---
     int idleStartY = 15;
     int idleSideStartX = 5;
     int idleGap = 15;
-    for (int i = 0; i < 2; ++i) {
-        idleSideFrames.push_back({ idleSideStartX + (i * idleGap), idleStartY, width, height });
-    }
+    for (int i = 0; i < 2; ++i) idleSideFrames.push_back({ idleSideStartX + (i * idleGap), idleStartY, width, height });
 
-    std::vector<std::vector<int>> walkSide = {
-        {5, 52, 13, 24}, {20, 52, 19, 24}, {38, 52, 19, 24},
-        {56, 52, 16, 24}, {71, 52, 19, 24}, {89, 52, 20, 24}
-    };
-    for (int i = 0; i < 6; ++i) {
-        walkSideFrames.push_back({ walkSide[i][0], walkSide[i][1], walkSide[i][2], walkSide[i][3] });
-    }
+    std::vector<std::vector<int>> walkSide = { {5, 52, 13, 24}, {20, 52, 19, 24}, {38, 52, 19, 24}, {56, 52, 16, 24}, {71, 52, 19, 24}, {89, 52, 20, 24} };
+    for (int i = 0; i < 6; ++i) walkSideFrames.push_back({ walkSide[i][0], walkSide[i][1], walkSide[i][2], walkSide[i][3] });
 
-    // -------------------------------------------------------------
-    // [2. 정면 (DOWN) 애니메이션 양식]
-    // -------------------------------------------------------------
-    // TODO: 아래를 바라보는 대기 모션 좌표 채우기
-    for (int i = 0; i < 2; ++i) {
-        idleDownFrames.push_back({ 39 + (i * idleGap), idleStartY, width, height});
-    }
-    // TODO: 아래를 바라보는 걷기 모션 좌표 채우기
+    for (int i = 0; i < 2; ++i) idleDownFrames.push_back({ 39 + (i * idleGap), idleStartY, width, height });
+
     int wakeDownY = 79;
-    std::vector<std::vector<int>> walkDown = {
-        {5, wakeDownY, 13, 24}, {22, wakeDownY, 19, 24}, {42, wakeDownY, 19, 24},
-        {62, wakeDownY, 16, 24}, {79, wakeDownY, 19, 24}, {99, wakeDownY, 20, 24}
-    };
-    for (int i = 0; i < walkDown.size(); ++i) {
-        walkDownFrames.push_back({ walkDown[i][0], walkDown[i][1], walkDown[i][2], walkDown[i][3] });
-    }
+    std::vector<std::vector<int>> walkDown = { {5, wakeDownY, 13, 24}, {22, wakeDownY, 19, 24}, {42, wakeDownY, 19, 24}, {62, wakeDownY, 16, 24}, {79, wakeDownY, 19, 24}, {99, wakeDownY, 20, 24} };
+    for (int i = 0; i < walkDown.size(); ++i) walkDownFrames.push_back({ walkDown[i][0], walkDown[i][1], walkDown[i][2], walkDown[i][3] });
 
-    // -------------------------------------------------------------
-    // [3. 뒷면 (UP) 애니메이션 양식]
-    // -------------------------------------------------------------
-    int idleUpStartY = 0; // 임시 좌표
-    for (int i = 0; i < 2; ++i) {
-        idleUpFrames.push_back({ 73 + (i * idleGap), idleStartY, width, height });
-    }
+    int idleUpStartY = 0;
+    for (int i = 0; i < 2; ++i) idleUpFrames.push_back({ 73 + (i * idleGap), idleStartY, width, height });
+
     int wakeUpY = 106;
-    std::vector<std::vector<int>> walkUp = {
-        {5, wakeUpY, 13, 24}, {18, wakeUpY, 19, 24}, {36, wakeUpY, 19, 24},
-        {56, wakeUpY, 14, 24}, {71, wakeUpY, 19, 24}, {89, wakeUpY, 16, 24},
-        /*{107, wakeUpY, 15, 24}, *//*{133, wakeUpY, 16, 24}, {148, wakeUpY, 19, 24},
-        {167, wakeUpY, 16, 24}, {185, wakeUpY, 19, 24}*/
-    };
-    for (int i = 0; i < walkUp.size(); ++i) {
-        walkUpFrames.push_back({ walkUp[i][0], walkUp[i][1], walkUp[i][2], walkUp[i][3] });
-    }
+    std::vector<std::vector<int>> walkUp = { {5, wakeUpY, 13, 24}, {18, wakeUpY, 19, 24}, {36, wakeUpY, 19, 24}, {56, wakeUpY, 14, 24}, {71, wakeUpY, 19, 24}, {89, wakeUpY, 16, 24} };
+    for (int i = 0; i < walkUp.size(); ++i) walkUpFrames.push_back({ walkUp[i][0], walkUp[i][1], walkUp[i][2], walkUp[i][3] });
 
-    // 시작 애니메이션 지정
+    int hitFrameY = 250;
+    std::vector<std::vector<int>> hitFrame = { {5, hitFrameY, width, height},{20, hitFrameY, width, height},{42, hitFrameY, 16, height}, {59, hitFrameY, 18, height },{78, hitFrameY, 18, height},{96, hitFrameY, 18, height}, {115, hitFrameY, 18, height},{133, hitFrameY, 18, height},{152, hitFrameY, 18, height}, {170, hitFrameY, 18, height} };
+    for (int i = 0; i < 10; ++i) hitFrames.push_back({ hitFrame[i][0], hitFrame[i][1], hitFrame[i][2], hitFrame[i][3] });
+
+    int dieFrameY = 290;
+    std::vector<std::vector<int>> dieFrame = { {5, dieFrameY, 18, height},{24, dieFrameY, 22, height},{48, dieFrameY, 24, height}, {74, dieFrameY, 24, height } };
+    for (int i = 0; i < 4; ++i) dieFrames.push_back({ dieFrame[i][0], dieFrame[i][1], dieFrame[i][2], dieFrame[i][3] });
+
     currentAnim = &idleSideFrames;
     srcRect = (*currentAnim)[0];
 }
 
 Enemy::~Enemy() {
-    // ★ 추가: 적이 죽을 때 날아가던 총알도 메모리에서 청소
-    for (auto b : bullets) {
-        delete b;
-    }
+    for (auto b : bullets) { delete b; }
     bullets.clear();
+    if (equippedGun) delete equippedGun;
 }
 
 void Enemy::Update(float deltaTime, Vector2D playerPos) {
-    Vector2D centerPos(position.x + (width * GLOBAL_SCALE) / 2, position.y + (height * GLOBAL_SCALE) / 2);
-    Vector2D chaseDir = playerPos - centerPos;
-    float distance = sqrt((chaseDir.x * chaseDir.x) + (chaseDir.y * chaseDir.y));
-
-    isMoving = false;
-    velocity.x = 0; velocity.y = 0;
-
-    if (distance > ENEMY_STOP_DISTANCE) {
-        isMoving = true;
-        chaseDir.Normalize();
-        velocity = chaseDir * speed;
-    }
-    else if (distance < ENEMY_RETREAT_DISTANCE) {
-        isMoving = true;
-        chaseDir.Normalize();
-        velocity = chaseDir * (-speed * 0.4f);
-    }
-    else {
-        chaseDir.Normalize();
-    }
-
-    // 방향(Angle) 계산 및 애니메이션 전환 (기존 코드 그대로!)
-    double angle = atan2(chaseDir.y, chaseDir.x) * (180.0 / M_PI);
-
-    if (angle >= -45.0 && angle < 45.0) {
-        currentFacing = Facing::SIDE;
-        flip = SDL_FLIP_HORIZONTAL;
-    }
-    else if (angle >= 45.0 && angle < 135.0) {
-        currentFacing = Facing::DOWN;
-        flip = SDL_FLIP_NONE;
-    }
-    else if (angle >= 135.0 || angle < -135.0) {
-        currentFacing = Facing::SIDE;
-        flip = SDL_FLIP_NONE;
-    }
-    else if (angle >= -135.0 && angle < -45.0) {
-        currentFacing = Facing::UP;
-        flip = SDL_FLIP_NONE;
-    }
-
     // -------------------------------------------------------------
-    // ★ 적의 사격 로직 및 총알 업데이트
+    // ★ 0.5. 총알 업데이트 (최상단 배치: 적이 죽든 말든 무조건 날아감!)
     // -------------------------------------------------------------
-    // 사거리 안에 있고 쿨타임이 찼다면 발사!
-    if (distance < ENEMY_ATTACK_RANGE) {
-        if (SDL_GetTicks() > lastFireTime + fireRate) {
-            // 적의 총알 생성 (플레이어 총알 이미지를 임시로 사용)
-            Bullet* newBullet = new Bullet("The Robot.png", pRenderer, centerPos.x, centerPos.y, chaseDir);
-            bullets.push_back(newBullet);
-            lastFireTime = SDL_GetTicks();
-        }
-    }
-
-    // 발사된 총알 이동 및 수명 관리
     for (auto it = bullets.begin(); it != bullets.end(); ) {
         (*it)->Update(deltaTime);
         if ((*it)->IsDead()) {
@@ -155,22 +90,124 @@ void Enemy::Update(float deltaTime, Vector2D playerPos) {
             ++it;
         }
     }
-    // ★ 상태에 따른 애니메이션 결정 ★
+
+    // ★ 유령 상태(시체 완전 소멸)면 더 이상 몸통 로직(AI, 물리)을 돌리지 않고 리턴!
+    if (isFullyDead) return;
+
+    // -------------------------------------------------------------
+    // ★ 0. 기본 거리 및 방향 계산
+    // -------------------------------------------------------------
+    Vector2D centerPos(position.x + (width * GLOBAL_SCALE) / 2.0f, position.y + (height * GLOBAL_SCALE) / 2.0f);
+    Vector2D toPlayer = playerPos - centerPos;
+    float distance = sqrt((toPlayer.x * toPlayer.x) + (toPlayer.y * toPlayer.y));
+
+    Vector2D moveDir = toPlayer;
+    if (distance > 0) moveDir.Normalize();
+
+    // -------------------------------------------------------------
+    // ★ 1. 사망(Dying) 상태 처리
+    // -------------------------------------------------------------
+    if (isDying) {
+        velocity.x = 0; velocity.y = 0;
+
+        if (currentFrame < currentAnim->size() - 1 && SDL_GetTicks() > frameTimer + 100) {
+            currentFrame++;
+            srcRect = (*currentAnim)[currentFrame];
+            frameTimer = SDL_GetTicks();
+        }
+        else if (currentFrame >= currentAnim->size() - 1 && deathStartTime == 0) {
+            deathStartTime = SDL_GetTicks(); // 시체 타이머 시작
+        }
+
+        // 2초가 지났다면 시체를 숨기고 유령 상태 돌입!
+        if (deathStartTime != 0 && SDL_GetTicks() > deathStartTime + 2000) {
+            isDeadAnimationFinished = true;
+            isFullyDead = true;
+        }
+
+        GameObject::Update(deltaTime);
+        return;
+    }
+
     std::vector<SDL_Rect>* targetAnim = &idleDownFrames;
+    int animDelay = 120;
 
-    switch (currentFacing) {
-    case Facing::DOWN: targetAnim = isMoving ? &walkDownFrames : &idleDownFrames; break;
-    case Facing::UP:   targetAnim = isMoving ? &walkUpFrames : &idleUpFrames; break;
-    case Facing::SIDE: targetAnim = isMoving ? &walkSideFrames : &idleSideFrames; break;
+    // -------------------------------------------------------------
+    // ★ 2. 피격(Hit) & 복구(Recovering) 상태 처리
+    // -------------------------------------------------------------
+    if (isHit) {
+        if (SDL_GetTicks() > hitStartTime + HIT_DURATION) {
+            isHit = false; isRecovering = true; recoveryStartTime = SDL_GetTicks();
+        }
+        velocity = knockbackVelocity;
+        knockbackVelocity.x -= knockbackVelocity.x * KNOCKBACK_FRICTION * deltaTime;
+        knockbackVelocity.y -= knockbackVelocity.y * KNOCKBACK_FRICTION * deltaTime;
+        if (abs(knockbackVelocity.x) < 10.0f && abs(knockbackVelocity.y) < 10.0f) { knockbackVelocity.x = 0; knockbackVelocity.y = 0; }
+
+        targetAnim = &hitFrames; animDelay = 100;
+    }
+    else if (isRecovering) {
+        velocity = { 0, 0 };
+        if (SDL_GetTicks() > recoveryStartTime + RECOVERY_DURATION) { isRecovering = false; }
+        targetAnim = &hitFrames; currentFrame = currentAnim->size() - 1;
+    }
+    // -------------------------------------------------------------
+    // ★ 3. 일반 AI 상태 (카이팅 + 무빙)
+    // -------------------------------------------------------------
+    else {
+        isMoving = false; velocity = { 0, 0 };
+
+        if (distance < ENEMY_ATTACK_RANGE) {
+            if (distance > ENEMY_IDEAL_MAX) {
+                currentState = AIState::CHASE; isMoving = true; velocity = moveDir * speed;
+            }
+            else if (distance < ENEMY_IDEAL_MIN) {
+                currentState = AIState::RETREAT; isMoving = true; velocity = moveDir * (-speed * 0.8f);
+            }
+            else {
+                if (SDL_GetTicks() > stateTimer + stateDuration) {
+                    stateTimer = SDL_GetTicks(); stateDuration = 400 + (rand() % 800);
+                    int action = rand() % 3;
+                    if (action == 0) wanderDir.x = -1.0f; else if (action == 1) wanderDir.x = 1.0f; else wanderDir.x = 0.0f;
+                }
+                if (wanderDir.x == 0.0f) {
+                    currentState = AIState::IDLE; isMoving = false; velocity = { 0, 0 };
+                }
+                else {
+                    currentState = AIState::WANDER; isMoving = true;
+                    Vector2D strafeDir(-moveDir.y, moveDir.x);
+                    velocity = strafeDir * (speed * 0.7f * wanderDir.x);
+                }
+            }
+
+            if (SDL_GetTicks() > lastFireTime + fireRate) {
+                Bullet* newBullet = new Bullet("The Robot.png", pRenderer, centerPos.x, centerPos.y, moveDir);
+                bullets.push_back(newBullet);
+                lastFireTime = SDL_GetTicks();
+            }
+        }
+        else {
+            currentState = AIState::IDLE; isMoving = false; velocity = { 0, 0 };
+        }
+
+        double angle = atan2(moveDir.y, moveDir.x) * (180.0 / M_PI);
+        if (angle >= -45.0 && angle < 45.0) { currentFacing = Facing::SIDE; flip = SDL_FLIP_HORIZONTAL; }
+        else if (angle >= 45.0 && angle < 135.0) { currentFacing = Facing::DOWN; flip = SDL_FLIP_NONE; }
+        else if (angle >= 135.0 || angle < -135.0) { currentFacing = Facing::SIDE; flip = SDL_FLIP_NONE; }
+        else if (angle >= -135.0 && angle < -45.0) { currentFacing = Facing::UP; flip = SDL_FLIP_NONE; }
+
+        switch (currentFacing) {
+        case Facing::DOWN: targetAnim = isMoving ? &walkDownFrames : &idleDownFrames; break;
+        case Facing::UP:   targetAnim = isMoving ? &walkUpFrames : &idleUpFrames; break;
+        case Facing::SIDE: targetAnim = isMoving ? &walkSideFrames : &idleSideFrames; break;
+        }
+        animDelay = isMoving ? 130 : 450;
     }
 
-    // 애니메이션이 바뀌면 프레임 초기화
-    if (currentAnim != targetAnim) {
-        currentAnim = targetAnim;
-        currentFrame = 0;
-    }
-
-    int animDelay = isMoving ? 120 : 450;
+    // -------------------------------------------------------------
+    // ★ 4. 애니메이션, 물리 및 맵 가두기 업데이트
+    // -------------------------------------------------------------
+    if (currentAnim != targetAnim) { currentAnim = targetAnim; currentFrame = 0; }
 
     if (currentAnim->size() > 0 && SDL_GetTicks() > frameTimer + animDelay) {
         currentFrame = (currentFrame + 1) % currentAnim->size();
@@ -178,14 +215,51 @@ void Enemy::Update(float deltaTime, Vector2D playerPos) {
         frameTimer = SDL_GetTicks();
     }
 
+    if (!isDying && equippedGun) { equippedGun->UpdatePositionAndAngle(centerPos, playerPos); }
+
     GameObject::Update(deltaTime);
+
+    if (position.x < 0) position.x = 0;
+    if (position.y < 0) position.y = 0;
+    if (position.x > ROOM_WIDTH - (width * GLOBAL_SCALE)) position.x = ROOM_WIDTH - (width * GLOBAL_SCALE);
+    if (position.y > ROOM_HEIGHT - (height * GLOBAL_SCALE)) position.y = ROOM_HEIGHT - (height * GLOBAL_SCALE);
+
+    destRect.x = (int)position.x;
+    destRect.y = (int)position.y;
 }
 
 void Enemy::Render(SDL_Renderer* ren) {
-    GameObject::Render(ren); // 1. 자기 몸통 그리기
+    // ★ 시체가 완전히 소멸하기 전까지만 그립니다.
+    if (!isFullyDead) {
+        GameObject::Render(ren);
 
-    // 2. 자기가 쏜 총알들 그리기
+        if (!isDying && equippedGun) {
+            equippedGun->Render(ren);
+        }
+    }
+
+    // ★ 총알은 유령 상태에서도 무조건 끝까지 그립니다!
     for (auto b : bullets) {
         b->Render(ren);
+    }
+}
+
+void Enemy::TakeDamage(int damage, Vector2D bulletDir) {
+    if (isDying || isHit || isRecovering) return;
+
+    hp -= damage;
+
+    if (hp > 0) {
+        isHit = true;
+        hitStartTime = SDL_GetTicks();
+        bulletDir.Normalize();
+        knockbackVelocity = bulletDir * KNOCKBACK_FORCE;
+    }
+    else {
+        isDying = true;
+        currentAnim = &dieFrames;
+        currentFrame = 0;
+        srcRect = (*currentAnim)[0]; // ★ 버그 수정: 죽자마자 바로 시체 1번 프레임으로 바뀜
+        frameTimer = SDL_GetTicks();
     }
 }
