@@ -181,7 +181,7 @@ void Enemy::Update(float deltaTime, Vector2D playerPos) {
             }
 
             if (SDL_GetTicks() > lastFireTime + fireRate) {
-                Bullet* newBullet = new Bullet("The Robot.png", pRenderer, centerPos.x, centerPos.y, moveDir);
+                Bullet* newBullet = new Bullet("The Robot.png", pRenderer, centerPos.x, centerPos.y, moveDir, 1.0);
                 bullets.push_back(newBullet);
                 lastFireTime = SDL_GetTicks();
             }

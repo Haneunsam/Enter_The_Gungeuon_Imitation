@@ -25,4 +25,7 @@ private:
     Player* player;
     Enemy* enemy;
     Uint32 lastTime;
+
+    // ★ 추가: 두 오브젝트(플레이어, 적, 총알 등)가 부딪혔는지 검사해주는 함수
+    bool CheckCollision(GameObject* a, GameObject* b);
 };

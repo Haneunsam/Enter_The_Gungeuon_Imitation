@@ -7,6 +7,10 @@ public:
 
     Vector2D(float x = 0.0f, float y = 0.0f) : x(x), y(y) {}
 
+    float Length() const {
+        return sqrt((x * x) + (y * y));
+    }
+
     // +=, -=, *= 는 내 자신을 변화시키는 게 맞습니다.
     Vector2D& Add(const Vector2D& vec) { x += vec.x; y += vec.y; return *this; }
     Vector2D& Subtract(const Vector2D& vec) { x -= vec.x; y -= vec.y; return *this; }
@@ -28,10 +32,10 @@ public:
     }
 
     void Normalize() {
-        float length = sqrt((x * x) + (y * y));
-        if (length > 0) {
-            x /= length;
-            y /= length;
+        float l = Length();
+        if (l > 0) {
+            x /= l;
+            y /= l;
         }
     }
 };

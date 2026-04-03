@@ -250,7 +250,7 @@ void Player::Update(float deltaTime) {
     if (!isRolling && InputManager::GetInstance()->GetMouseButtonDown(SDL_BUTTON_LEFT)) {
         if (SDL_GetTicks() > lastFireTime + fireRate) {
             Vector2D shootDir = mousePos - finalCenterPos;
-            Bullet* newBullet = new Bullet("The Robot.png", pRenderer, finalCenterPos.x, finalCenterPos.y, shootDir);
+            Bullet* newBullet = new Bullet("The Robot.png", pRenderer, finalCenterPos.x, finalCenterPos.y, shootDir, GetTotalDamage());
             bullets.push_back(newBullet);
             lastFireTime = SDL_GetTicks();
         }

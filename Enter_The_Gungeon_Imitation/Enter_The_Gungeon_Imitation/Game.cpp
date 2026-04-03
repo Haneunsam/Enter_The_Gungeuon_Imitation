@@ -6,7 +6,6 @@
 
 SDL_Rect Game::camera = { 0, 0, WINDOW_WIDTH, WINDOW_HEIGHT };
 
-// 안전을 위해 생성자에서 enemy도 nullptr로 초기화해 줍니다.
 Game::Game() : isRunning(false), window(nullptr), renderer(nullptr), player(nullptr), enemy(nullptr), lastTime(0) {}
 Game::~Game() {}
 
@@ -24,19 +23,15 @@ void Game::init(const char* title, int xpos, int ypos, int width, int height, bo
     else {
         isRunning = false; return;
     }
-
     IMG_Init(IMG_INIT_PNG);
 
-    // 플레이어와 적 객체 생성
     player = new Player("The Robot.png", renderer, 350.0f, 250.0f);
     enemy = new Enemy("Enemies - Bullet Kin.png", renderer, 500.0f, 400.0f);
-
     lastTime = SDL_GetTicks();
 }
 
 void Game::handleEvents() {
     InputManager::GetInstance()->Listen();
-
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_QUIT) isRunning = false;
@@ -48,12 +43,9 @@ void Game::update() {
     float deltaTime = (currentTime - lastTime) / 1000.0f;
     lastTime = currentTime;
 
-    // 1. 플레이어 업데이트
     if (player) player->Update(deltaTime);
 
-    // 2. 카메라 추적 및 카메라 가두기 (이건 그대로 둡니다!)
     if (player) {
-        // ★ 배율 적용
         Game::camera.x = player->position.x + (player->width * GLOBAL_SCALE) / 2 - (Game::camera.w / 2);
         Game::camera.y = player->position.y + (player->height * GLOBAL_SCALE) / 2 - (Game::camera.h / 2);
     }
@@ -63,51 +55,31 @@ void Game::update() {
     if (Game::camera.x > ROOM_WIDTH - Game::camera.w) Game::camera.x = ROOM_WIDTH - Game::camera.w;
     if (Game::camera.y > ROOM_HEIGHT - Game::camera.h) Game::camera.y = ROOM_HEIGHT - Game::camera.h;
 
-    // 3. 적 업데이트
     if (enemy && player) {
         Vector2D playerCenter(player->position.x + 36, player->position.y + 40);
         enemy->Update(deltaTime, playerCenter);
     }
 
     // -------------------------------------------------------------
-    // ★ 3. 충돌 판정 (총알 vs 적) ★
+    // ★ 3-1. 충돌 판정 (플레이어 총알 -> 적)
     // -------------------------------------------------------------
     if (player && enemy && enemy->IsAlive()) {
         for (auto b : player->GetBullets()) {
-            if (CheckCollision(b, enemy)) { // 충돌 시
-                // 총알의 double 데미지(5.0 등)를 그대로 전달
-                enemy->TakeDamage(b->GetDamage(), b->velocity);
+            if (CheckCollision(b, enemy)) {
+                enemy->TakeDamage(b->GetDamage(), b->velocity); // double 데미지 적용
                 b->Destroy();
             }
         }
     }
 
-    // [판정 B] 적 총알 -> 플레이어 (Int 형변환)
+    // -------------------------------------------------------------
+    // ★ 3-2. 충돌 판정 (적 총알 -> 플레이어)
+    // -------------------------------------------------------------
     if (player && enemy && !player->IsRolling()) {
         for (auto b : enemy->GetBullets()) {
-            if (CheckCollision(b, player)) { // 충돌 시
-                // 총알 데미지를 int로 변환해서 전달 (1.0 -> 1)
-                player->TakeDamage((int)b->GetDamage());
+            if (CheckCollision(b, player)) {
+                player->TakeDamage((int)b->GetDamage()); // int로 변환해서 적용
                 b->Destroy();
-            }
-        }
-    }
-
-    // -------------------------------------------------------------
-    // ★ 3-2. 충돌 판정 (적의 총알 vs 플레이어)
-    // -------------------------------------------------------------
-    if (player && enemy && !player->IsRolling()) {
-        std::vector<Bullet*>& eBullets = enemy->GetBullets();
-        for (auto b : eBullets) {
-            if (b->IsDead()) continue;
-            SDL_Rect bRect = b->GetDestRect();
-            SDL_Rect pRect = player->GetDestRect();
-            if (bRect.x < pRect.x + pRect.w && bRect.x + bRect.w > pRect.x &&
-                bRect.y < pRect.y + pRect.h && bRect.h + bRect.y > pRect.y)
-            {
-                // ❌ 여기서 출력하던 코드를 지웁니다!
-                b->Destroy();
-                player->TakeDamage(1);
             }
         }
     }
@@ -116,88 +88,100 @@ void Game::update() {
     // ★ 3-3. 몸통 박치기 판정
     // -------------------------------------------------------------
     if (player && enemy && enemy->IsAlive()) {
-        SDL_Rect pRect = player->GetDestRect();
-        SDL_Rect eRect = enemy->GetDestRect();
-
-        if (pRect.x < eRect.x + eRect.w && pRect.x + pRect.w > eRect.x &&
-            pRect.y < eRect.y + eRect.h && pRect.h + pRect.y > eRect.y)
-        {
+        if (CheckCollision(player, enemy)) {
             if (player->IsRolling()) {
-                // ... (넉백 코드는 그대로 유지) ...
+                SDL_Rect pRect = player->GetDestRect();
+                SDL_Rect eRect = enemy->GetDestRect();
+                Vector2D pCenter(pRect.x + pRect.w / 2.0f, pRect.y + pRect.h / 2.0f);
+                Vector2D eCenter(eRect.x + eRect.w / 2.0f, eRect.y + eRect.h / 2.0f);
+                Vector2D knockbackDir = eCenter - pCenter;
+
+                enemy->TakeDamage(1.0, knockbackDir); // 몸통 박치기도 double 데미지로!
             }
             else {
-                // ❌ 여기서 출력하던 코드도 지웁니다!
                 player->TakeDamage(1);
             }
         }
-    } // <--- ★ 수정: 여기서 몸통 박치기 판정을 확실히 닫아줍니다!
+    }
 
     // -------------------------------------------------------------
-    // ★ 4. 적 사망 처리 ★
+    // ★ 4. 적 사망 처리
     // -------------------------------------------------------------
-    // 적의 체력이 0 이하가 되었다면? (이제 바깥으로 나왔으므로 정상 작동!)
     if (enemy && enemy->IsDead()) {
         std::cout << "2초 경과: 시체 정리 완료" << std::endl;
         delete enemy;
         enemy = nullptr;
     }
-
 }
 
 void Game::render() {
-    if (player) {
-        int currentHp = player->GetHP(); // int 값이므로 0, 1, 2... 명확함
+    // 1. 방 밖의 허공 지우기 (가장 밑바닥)
+    SDL_SetRenderDrawColor(renderer, 10, 10, 10, 255);
+    SDL_RenderClear(renderer);
 
-        for (int i = 0; i < 3; ++i) { // 하트 3칸
+    // 2. 방 바닥 및 벽 그리기
+    SDL_Rect roomRect = { 0 - Game::camera.x, 0 - Game::camera.y, ROOM_WIDTH, ROOM_HEIGHT };
+    SDL_SetRenderDrawColor(renderer, 60, 60, 60, 255);
+    SDL_RenderFillRect(renderer, &roomRect);
+
+    SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255);
+    for (int i = 0; i < 10; ++i) {
+        SDL_Rect wallRect = { roomRect.x + i, roomRect.y + i, roomRect.w - (i * 2), roomRect.h - (i * 2) };
+        SDL_RenderDrawRect(renderer, &wallRect);
+    }
+
+    // 3. 오브젝트 그리기 (바닥 위에 캐릭터)
+    if (enemy) enemy->Render(renderer);
+    if (player) player->Render(renderer);
+
+    // -------------------------------------------------------------
+    // ★ 4. UI 그리기 (무조건 맨 마지막에 그려야 화면 제일 위에 덮어씌워집니다!)
+    // -------------------------------------------------------------
+    if (player) {
+        int currentHp = player->GetHP();
+
+        for (int i = 0; i < 3; ++i) {
             SDL_Rect uiRect = { 20 + (i * 40), 20, 30, 30 };
 
-            // 배경 회색 사각형 (빈 하트)
-            SDL_SetRenderDrawColor(renderer, 70, 70, 70, 255);
+            SDL_SetRenderDrawColor(renderer, 70, 70, 70, 255); // 빈 하트
             SDL_RenderFillRect(renderer, &uiRect);
 
-            SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255); // 빨간색
+            SDL_SetRenderDrawColor(renderer, 255, 50, 50, 255); // 꽉 찬 하트
 
             if (currentHp >= (i + 1) * 2) {
-                // 이번 칸 체력이 2 이상 차있으면 꽉 찬 하트
                 SDL_RenderFillRect(renderer, &uiRect);
             }
             else if (currentHp == (i * 2) + 1) {
-                // 이번 칸 체력이 정확히 1 남았으면 반 칸 하트
                 SDL_Rect halfRect = { uiRect.x, uiRect.y, uiRect.w / 2, uiRect.h };
                 SDL_RenderFillRect(renderer, &halfRect);
             }
         }
     }
 
-    // 1. 방 밖의 허공 (완전 검은색)
-    SDL_SetRenderDrawColor(renderer, 10, 10, 10, 255);
-    SDL_RenderClear(renderer);
-
-    // 2. 방 바닥 그리기 (어두운 회색)
-    SDL_Rect roomRect = { 0 - Game::camera.x, 0 - Game::camera.y, ROOM_WIDTH, ROOM_HEIGHT };
-    SDL_SetRenderDrawColor(renderer, 60, 60, 60, 255);
-    SDL_RenderFillRect(renderer, &roomRect);
-
-    // ★ 3. 추가: 붉은색 두꺼운 벽(경계선) 그리기
-    SDL_SetRenderDrawColor(renderer, 200, 50, 50, 255); // 붉은 벽
-    for (int i = 0; i < 10; ++i) { // 10픽셀 두께로 테두리를 겹쳐 그립니다.
-        SDL_Rect wallRect = { roomRect.x + i, roomRect.y + i, roomRect.w - (i * 2), roomRect.h - (i * 2) };
-        SDL_RenderDrawRect(renderer, &wallRect);
-    }
-
-    // 4. 오브젝트 그리기
-    if (enemy) enemy->Render(renderer);
-    if (player) player->Render(renderer);
-
     SDL_RenderPresent(renderer);
 }
 
 void Game::clean() {
     if (player) delete player;
-    if (enemy) delete enemy; // ★ 3번 원인 해결: 메모리 누수 방지
+    if (enemy) delete enemy;
 
     SDL_DestroyWindow(window);
     SDL_DestroyRenderer(renderer);
     IMG_Quit();
     SDL_Quit();
+}
+
+// ★ 추가: 방금 Game.h에 선언한 충돌 검사 함수의 몸통 부분!
+bool Game::CheckCollision(GameObject* a, GameObject* b) {
+    // a가 이미 죽은 총알이거나, b가 죽은 총알이면 충돌 안 함
+    if (!a || !b) return false;
+
+    SDL_Rect recA = a->GetDestRect();
+    SDL_Rect recB = b->GetDestRect();
+
+    // AABB (Axis-Aligned Bounding Box) 충돌 알고리즘
+    return (recA.x < recB.x + recB.w &&
+        recA.x + recA.w > recB.x &&
+        recA.y < recB.y + recB.h &&
+        recA.y + recA.h > recB.y);
 }
